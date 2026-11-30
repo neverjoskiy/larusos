@@ -65,7 +65,7 @@ make_esp() {
 _make_esp_manual() {
 	_esp="$1"
 	require_cmd mformat mcopy
-	_dd="$(_esp).dd"
+	_dd="${_esp}.dd"
 	dd if=/dev/zero of="$_dd" bs=512 count=1200 status=none
 	mformat -i "$_dd" -F ::
 	mcopy -i "$_dd" "${ROOTFS}/boot/loader.efi" ::efi/boot/bootx64.efi 2>/dev/null || {
