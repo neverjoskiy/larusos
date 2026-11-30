@@ -35,7 +35,9 @@ _fetch() {
 	_outname=$(basename "$_out")
 	mkdir -p "$_outdir"
 	# fetch без -o: сохраняет в текущий каталог под именем из URL.
-	if ! ( cd "$_outdir" && fetch -r 3 "$_url" ); then
+	# -a: автоматический повтор при soft-failure (в FreeBSD 15 -r это --restart,
+	#     а не retry-count, поэтому используем -a).
+	if ! ( cd "$_outdir" && fetch -a "$_url" ); then
 		rm -f "$_out"
 		die "не удалось скачать $_url"
 	fi
