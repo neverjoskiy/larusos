@@ -52,6 +52,8 @@ jobs:
           sync: rsync
           run: |
             set -e
+            # mtools нужен для fallback-сборки ESP (make_esp_file).
+            pkg install -y mtools || true
             # build-iso.sh читает DISTDIR/kernel.txz напрямую, если он уже там.
             if [ -f work/dist/kernel.txz ]; then
               export FROM_PKG=1
