@@ -27,6 +27,8 @@ _fetch() {
 		rm -f "$_out"
 	fi
 	log "скачиваю: $_url"
+	# fetch -o требует, чтобы родительский каталог существовал.
+	mkdir -p "$(dirname "$_out")"
 	# fetch: -o файл, -r повторы, -a auto.
 	if ! fetch -r 3 -o "$_out" "$_url"; then
 		rm -f "$_out"
