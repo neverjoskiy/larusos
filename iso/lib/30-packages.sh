@@ -36,16 +36,21 @@ pkg_install_group() {
 
 	ensure_dir "${STAGEPKG}"
 
-	log "докачиваю пакеты (группа $(basename "$_list")) на хосте"
-	# Качаем на ХОСТЕ (не в chroot): pkg -d с PKG_CACHEDIR. Это не требует
-	# готового chroot и не падает на «pkg upgrade». -n не используем, т.к.
-	# -d уже качает без установки.
+	log "докачиваю пакеты (группа $(basename "$_list")) в chroot"
+	# Качаем через chroot (-c ROOTFS): там действует наш FreeBSD.conf
+	# (репо "FreeBSD"). На хосте такого репо нет (там FreeBSD-base/ports),
+	# поэтому -r FreeBSD на хосте падает с "repository does not exist".
+	# pkg -d качает без установки; non-zero при "already installed" не фатален —
+	# проверяем, что .pkg реально появились.
 	# shellcheck disable=SC2086
-	pkg -d -o PKG_CACHEDIR="${STAGEPKG}" install -y -r FreeBSD \
-		${_pkgs} || die "не удалось докачать пакеты из $_list"
+	pkg -d -c "${ROOTFS}" -o PKG_CACHEDIR="${STAGEPKG}" install -y \
+		${_pkgs} || warn "pkg -d вернул non-zero (возможно, пакеты уже в кэше)"
 
 	log "устанавливаю локальные .pkg в chroot (офлайн)"
 	find "${STAGEPKG}" -maxdepth 3 -name '*.pkg' -print >"${STAGEPKG}/all.txt"
+	if [ ! -s "${STAGEPKG}/all.txt" ]; then
+		die "pkg -d не скачал ни одного .pkg для группы $(basename "$_list")"
+	fi
 
 	# Копируем список в chroot и ставим пакеты без обращения к сети (-U).
 	cp "${STAGEPKG}/all.txt" "${ROOTFS}/tmp/allpkg.txt"
