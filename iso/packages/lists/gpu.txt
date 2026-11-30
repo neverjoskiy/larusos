@@ -1,0 +1,2 @@
+# LarusOS GPU group — видеодрайверы (KMS).
+drm-kmod

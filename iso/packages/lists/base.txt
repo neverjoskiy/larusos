@@ -1,0 +1,10 @@
+# LarusOS base package group — минимальный набор системы.
+# Ставится в chroot через pkg (см. iso/lib/30-packages.sh).
+#
+# Базовые утилиты и зависимости десктопа, не входящие в base.txz.
+git
+curl
+sudo
+fastfetch
+ca_root_nss
+pkgconf

@@ -1,0 +1,71 @@
+name: build-kernel
+
+# Сборка ядра LARUS. Публикует kernel.txz (артефакт + релиз).
+# Запускается отдельно от сборки системы, чтобы правки ISO не ждали
+# долгой компиляции ядра.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'kernel/**'
+      - '.github/workflows/build-kernel.yml'
+  workflow_dispatch:
+    inputs:
+      upload_release:
+        description: 'Опубликовать в GitHub Release (latest-kernel)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  kernel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build LARUS kernel in FreeBSD VM
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: "15.1"
+          mem: 8192
+          sync: rsync
+          run: |
+            set -e
+            # Собираем ядро LARUS в work/rootfs, затем пакуем /boot.
+            export WORKDIR=work
+            export DESTDIR=work/rootfs
+            export FROM_PKG=0
+            sh kernel/build-kernel.sh
+
+            # Пакуем только /boot (ядро + модули) в kernel.txz.
+            cd work/rootfs
+            tar -C . -cpf ../../kernel.txz boot
+            cd ../..
+
+            echo "=== kernel.txz ==="
+            ls -l kernel.txz
+            sha256sum kernel.txz kernel.txz.sha256 2>/dev/null || sha256 kernel.txz
+            # Проверка брендинга (если ядро удалось загрузить как модуль — не
+            # всегда возможно в VM; ограничимся наличием файла).
+            test -f work/rootfs/boot/kernel/kernel
+
+      - name: Upload kernel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kernel-txz
+          path: kernel.txz
+          if-no-files-found: error
+
+      - name: Publish to Release (optional)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_release }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-kernel
+          name: "LarusOS kernel (latest)"
+          files: kernel.txz
+          body: "Автоматическая сборка ядра LARUS (FreeBSD 15.1)."
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

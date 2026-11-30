@@ -1,0 +1,71 @@
+name: build-utils
+
+# Сборка утилит lr и larusos-installer под FreeBSD amd64.
+# Публикует бинарники в артефакты и (опционально) в релиз.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'lr/**'
+      - 'installer/**'
+      - '.github/workflows/build-utils.yml'
+  workflow_dispatch:
+    inputs:
+      upload_release:
+        description: 'Опубликовать в GitHub Release (latest-utils)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  utils:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build lr and installer in FreeBSD VM
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: "15.1"
+          mem: 8192
+          sync: rsync
+          run: |
+            set -e
+            pkg install -y rust
+
+            echo "=== building lr ==="
+            cd lr
+            cargo build --release --locked 2>/dev/null || cargo build --release
+            cd ..
+
+            echo "=== building larusos-installer ==="
+            cd installer
+            cargo build --release --locked 2>/dev/null || cargo build --release
+            cd ..
+
+            mkdir -p dist
+            cp lr/target/release/lr dist/
+            cp installer/target/release/larusos-installer dist/
+            ls -l dist/
+            file dist/* 2>/dev/null || true
+
+      - name: Upload utils artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: larusos-utils
+          path: dist/
+          if-no-files-found: error
+
+      - name: Publish to Release (optional)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_release }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-utils
+          name: "LarusOS utilities (latest)"
+          files: dist/*
+          body: "Сборка lr и larusos-installer (FreeBSD 15.1 amd64)."
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

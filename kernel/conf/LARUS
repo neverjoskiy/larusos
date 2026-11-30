@@ -1,0 +1,119 @@
+#
+# LARUS — custom kernel configuration for LarusOS (FreeBSD 15-CURRENT / 15.1)
+#
+# Стратегия: включаем GENERIC целиком и точечно вырезаем легаси-железо
+# (nodevice), устаревшие опции (nooptions) и добавляем нужное для десктопа.
+# Так конфиг остаётся минимальным и устойчивым к изменениям GENERIC.
+#
+# Сборка: см. kernel/build-kernel.sh и docs/KERNEL.md.
+#
+
+include GENERIC
+
+# ---------------------------------------------------------------------------
+# Брендинг. ident задаёт kern.ident → поле ядра в `uname -a` и баннер dmesg.
+# ---------------------------------------------------------------------------
+ident LARUS
+
+# ---------------------------------------------------------------------------
+# 15-CURRENT: GENERIC начинается с `include "std.debug"`, который тянет
+# отладочные опции (INVARIANTS, WITNESS, DDB, GDB, DEADLKRES, BUF_TRACKING).
+# Для релизного десктопного ядра они не нужны и бьют по производительности.
+# Снимаем их. При желании отладки — закомментируйте нужные строки.
+# ---------------------------------------------------------------------------
+nooptions INVARIANTS
+nooptions INVARIANT_SUPPORT
+nooptions WITNESS
+nooptions WITNESS_SKIP_SLOCK
+nooptions DDB
+nooptions DDB_CTF
+nooptions GDB
+nooptions DEADLKRES
+nooptions BUF_TRACKING
+nooptions FULL_BUF_TRACKING
+nooptions STACK
+nooptions STACKTRACE
+nooptions KTR
+nooptions KTR_ALL
+
+# ---------------------------------------------------------------------------
+# Устаревшие COMPAT_FREEBSD. Оставляем только 32-битный слой (COMPAT_FREEBSD32)
+# для запуска 32-битных бинарников. Старые ABI (4..9) снимаем.
+# ---------------------------------------------------------------------------
+nooptions COMPAT_FREEBSD4
+nooptions COMPAT_FREEBSD5
+nooptions COMPAT_FREEBSD6
+nooptions COMPAT_FREEBSD7
+nooptions COMPAT_FREEBSD9
+nooptions COMPAT_FREEBSD10
+nooptions COMPAT_FREEBSD11
+nooptions COMPAT_FREEBSD12
+nooptions COMPAT_FREEBSD13
+
+# ---------------------------------------------------------------------------
+# ZFS. В GENERIC отсутствует — включаем явно. crypto обязателен для ZFS.
+# ZSTDIO/GZIO уже есть в GENERIC.
+# ---------------------------------------------------------------------------
+options ZFS
+device crypto
+
+# ---------------------------------------------------------------------------
+# Десктоп: звук, VT-консоль, видеоподсистема.
+# ---------------------------------------------------------------------------
+device sound
+device snd_hda
+
+device vt
+device vt_efifb
+device vt_vga
+device vga
+
+# Отзывчивость GUI: PREEMPTION и SCHED_ULE уже в GENERIC, оставляем как есть.
+# Тюнинг времени отклика делается sysctl в /etc/sysctl.conf (см. iso/configs).
+
+# ---------------------------------------------------------------------------
+# Вырезаем легаси-железо. Перечислены только устройства, РЕАЛЬНО присутствующие
+# в GENERIC 15 (nodevice по отсутствующим — no-op, поэтому их тут нет).
+# ---------------------------------------------------------------------------
+
+# Floppy / параллельный порт (ppbus/lpt/ppi — зависимые, снимаем вместе)
+nodevice fdc
+nodevice ppc
+nodevice ppbus
+nodevice lpt
+nodevice ppi
+
+# Устаревшие SCSI-контроллеры
+nodevice ahc
+nodevice ahd
+nodevice sym
+nodevice isp
+nodevice mpt
+nodevice mps
+nodevice mpr
+
+# Устаревшие RAID-контроллеры
+nodevice aac
+nodevice aacraid
+nodevice ciss
+nodevice ida
+nodevice mfi
+
+# Древние сетевые карты
+nodevice xl
+nodevice sis
+nodevice ste
+nodevice dc
+nodevice fxp
+nodevice sk
+
+# Legacy syscons (уходим в чистый vt)
+nodevice sc
+
+# Старые звуковые карты (оставляем только snd_hda)
+nodevice snd_cmi
+nodevice snd_csa
+nodevice snd_emu10kx
+nodevice snd_es137x
+nodevice snd_ich
+nodevice snd_via8233

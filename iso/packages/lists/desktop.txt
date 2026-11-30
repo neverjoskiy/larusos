@@ -1,0 +1,6 @@
+# LarusOS desktop package group — KDE Plasma 6 + SDDM + приложения.
+plasma6-plasma
+sddm
+konsole
+dolphin
+firefox

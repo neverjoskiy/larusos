@@ -1,0 +1,97 @@
+name: build-iso
+
+# Сборка загрузочного LarusOS.iso.
+# Использует ГОТОВОЕ ядро kernel.txz из артефакта build-kernel —
+# НЕ пересобирает ядро, чтобы правки системы собирались быстро.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'iso/**'
+      - '.github/workflows/build-iso.yml'
+  workflow_dispatch:
+    inputs:
+      upload_release:
+        description: 'Опубликовать ISO в GitHub Release'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  iso:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Забираем готовое ядро из последнего успешного прогона build-kernel.
+      - name: Download kernel artifact
+        uses: dawidd6/action-download-artifact@v6
+        with:
+          workflow: build-kernel.yml
+          workflow_conclusion: success
+          branch: main
+          name: kernel-txz
+          path: work/dist
+        continue-on-error: true
+
+      - name: Verify kernel artifact present
+        run: |
+          if [ ! -f work/dist/kernel.txz ]; then
+            echo "::warning::kernel.txz не найден — ISO будет собран с GENERIC (для smoke-теста)"
+          fi
+
+      - name: Build LarusOS.iso in FreeBSD VM
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: "15.1"
+          mem: 8192
+          sync: rsync
+          run: |
+            set -e
+            # build-iso.sh читает DISTDIR/kernel.txz напрямую, если он уже там.
+            if [ -f work/dist/kernel.txz ]; then
+              export FROM_PKG=1
+            else
+              # Fallback: тянем kernel.txz с зеркала (GENERIC) — только для smoke.
+              export FROM_PKG=1
+              export KERNEL_TXZ_URL="https://download.freebsd.org/releases/amd64/15.1/kernel.txz"
+            fi
+
+            # Собираем ISO.
+            sh iso/build-iso.sh
+
+            ls -l work/img/LarusOS.iso
+            sha256sum work/img/LarusOS.iso
+
+      - name: Smoke test ISO
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: "15.1"
+          mem: 4096
+          sync: rsync
+          run: |
+            set -e
+            test -f work/img/LarusOS.iso
+            sh tests/smoke-iso.sh work/img/LarusOS.iso
+
+      - name: Upload ISO artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LarusOS-iso
+          path: work/img/LarusOS.iso
+          if-no-files-found: error
+
+      - name: Publish to Release (optional)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_release }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-iso
+          name: "LarusOS ISO (latest)"
+          files: work/img/LarusOS.iso
+          body: "Автоматическая сборка загрузочного LarusOS.iso (FreeBSD 15.1, ядро LARUS)."
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

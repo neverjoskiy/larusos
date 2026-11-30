@@ -1,0 +1,28 @@
+# Build artifacts
+work/
+*.iso
+*.txz
+*.img
+*.pkg
+*.lr
+dist/
+out/
+
+# Rust
+target/
+**/target/
+Cargo.lock.orig
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# CI local caches
+.qemu/
+*.qcow2
+*.qcow2.xz
+# ZCode
+.zcode/

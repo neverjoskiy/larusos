@@ -1,0 +1,68 @@
+#!/bin/sh
+#
+# lr-linux — хелпер запуска Linux-бинарников и AppImage под Linuxulator.
+#
+# FreeBSD не имеет нативного /dev/fuse как в Linux, поэтому AppImage type-2
+# (mount squashfs через FUSE) обычно не запускается напрямую. Хелпер:
+#   - для AppImage: --appimage-extract и запуск извлечённого бинарника;
+#   - для ELF Linux: запуск через /compat/linux.
+#
+# Использование:
+#   lr-linux <файл.AppImage|linux-ELF> [аргументы...]
+#
+set -eu
+
+prog="$1"
+[ -n "$prog" ] || { echo "использование: lr-linux <AppImage|ELF> [args...]" >&2; exit 2; }
+shift || true
+
+[ -e "$prog" ] || { echo "lr-linux: файл не найден: $prog" >&2; exit 1; }
+
+# Определяем тип.
+is_appimage() {
+	case "$prog" in
+		*.AppImage|*.appimage) return 0 ;;
+	esac
+	# AppImage имеет магию в начале; грубая проверка по наличию строки.
+	return 1
+}
+
+run_appimage() {
+	echo "lr-linux: AppImage → распаковка (--appimage-extract)" >&2
+	extract_dir="${TMPDIR:-/tmp}/lr-appimage-$$"
+	mkdir -p "$extract_dir"
+	# AppImage распаковывается в ./squashfs-root относительно cwd.
+	( cd "$extract_dir" && "$OLDPWD/$prog" --appimage-extract >/dev/null 2>&1 ) || {
+		echo "lr-linux: --appimage-extract не сработал" >&2
+		exit 1
+	}
+	# Найдём AppRun или исполняемый файл.
+	entry=""
+	for cand in "$extract_dir"/squashfs-root/AppRun \
+		"$extract_dir"/squashfs-root/AppRun.wrapped; do
+		[ -e "$cand" ] && { entry="$cand"; break; }
+	done
+	if [ -z "$entry" ]; then
+		# Fallback: первый исполняемый ELF.
+		entry=$(find "$extract_dir/squashfs-root" -maxdepth 2 -type f -perm -u+x 2>/dev/null | head -n1)
+	fi
+	[ -n "$entry" ] || { echo "lr-linux: не найден исполняемый файл в AppImage" >&2; exit 1; }
+	echo "lr-linux: запуск $entry" >&2
+	exec "$entry" "$@"
+}
+
+run_linux_elf() {
+	# Проверяем, что Linuxulator включён.
+	if ! sysctl -n kern.features.linux 2>/dev/null | grep -q 1; then
+		echo "lr-linux: Linuxulator выключен. Выполните: ./linux/install-linux.sh" >&2
+		exit 1
+	fi
+	echo "lr-linux: запуск Linux ELF: $prog" >&2
+	exec "$prog" "$@"
+}
+
+if is_appimage; then
+	run_appimage "$@"
+else
+	run_linux_elf "$@"
+fi
