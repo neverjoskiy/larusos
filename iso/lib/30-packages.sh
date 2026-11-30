@@ -40,10 +40,10 @@ pkg_install_group() {
 	# Качаем через chroot (-c ROOTFS): там действует наш FreeBSD.conf
 	# (репо "FreeBSD"). На хосте такого репо нет (там FreeBSD-base/ports),
 	# поэтому -r FreeBSD на хосте падает с "repository does not exist".
-	# pkg -d качает без установки; non-zero при "already installed" не фатален —
-	# проверяем, что .pkg реально появились.
+	# pkg -d качает в PKG_CACHEDIR (env, не -o). non-zero при "already
+	# installed" не фатален — проверяем, что .pkg реально появились.
 	# shellcheck disable=SC2086
-	pkg -d -c "${ROOTFS}" -o PKG_CACHEDIR="${STAGEPKG}" install -y \
+	PKG_CACHEDIR="${STAGEPKG}" pkg -d -c "${ROOTFS}" install -y \
 		${_pkgs} || warn "pkg -d вернул non-zero (возможно, пакеты уже в кэше)"
 
 	log "устанавливаю локальные .pkg в chroot (офлайн)"
