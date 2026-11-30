@@ -27,7 +27,7 @@ die()  { printf '%s[iso] FATAL:%s %s\n' "${C_ERR}" "${C_RESET}" "$*" >&2; exit 1
 
 # --- Значения по умолчанию -------------------------------------------------
 : "${ARCH:=amd64}"
-: "${FREEBSD_VER:=15.1}"
+: "${FREEBSD_VER:=15.1-RELEASE}"
 : "${MIRROR:=https://download.freebsd.org/releases}"
 : "${WORKDIR:=work}"
 : "${ROOTFS:=${WORKDIR}/rootfs}"

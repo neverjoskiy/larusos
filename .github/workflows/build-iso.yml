@@ -58,7 +58,7 @@ jobs:
             else
               # Fallback: тянем kernel.txz с зеркала (GENERIC) — только для smoke.
               export FROM_PKG=1
-              export KERNEL_TXZ_URL="https://download.freebsd.org/releases/amd64/15.1/kernel.txz"
+              export KERNEL_TXZ_URL="https://download.freebsd.org/releases/amd64/15.1-RELEASE/kernel.txz"
             fi
 
             # Собираем ISO.

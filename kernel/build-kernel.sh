@@ -25,7 +25,7 @@
 set -eu
 
 ARCH="${ARCH:-amd64}"
-FREEBSD_VER="${FREEBSD_VER:-15.1}"
+FREEBSD_VER="${FREEBSD_VER:-15.1-RELEASE}"
 MIRROR="${MIRROR:-https://download.freebsd.org/releases}"
 WORKDIR="${WORKDIR:-work}"
 DESTDIR="${DESTDIR:-${WORKDIR}/rootfs}"
