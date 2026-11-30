@@ -38,7 +38,7 @@ fn main() -> Result<()> {
     enable_raw_mode()?;
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen, EnableMouseCapture)?;
-    let backend = crossterm::terminal::CrosstermBackend::new(stdout);
+    let backend = crossterm::CrosstermBackend::new(stdout);
     let mut terminal = ratatui::Terminal::new(backend)?;
 
     let res = run_app(&mut terminal);

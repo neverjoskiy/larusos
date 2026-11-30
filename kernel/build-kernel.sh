@@ -19,7 +19,7 @@
 #   KERNEL_TXZ_URL — явный URL готового kernel.txz (для FROM_PKG)
 #   DESTDIR        — корень для установки (work/rootfs)
 #   WORKDIR        — рабочий каталог (work)
-#   JFLAG          — -j для make (по умолчанию -j"$(nproc)")
+#   JFLAG          — число параллельных задач make (по умолчанию = ncpu)
 #   FROM_PKG       — 1: распаковать готовый kernel.txz вместо сборки
 #
 set -eu
@@ -29,7 +29,7 @@ FREEBSD_VER="${FREEBSD_VER:-15.1-RELEASE}"
 MIRROR="${MIRROR:-https://download.freebsd.org/releases}"
 WORKDIR="${WORKDIR:-work}"
 DESTDIR="${DESTDIR:-${WORKDIR}/rootfs}"
-JFLAG="${JFLAG:--j$(sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
+JFLAG="${JFLAG:-$(sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
 FROM_PKG="${FROM_PKG:-0}"
 
 log() { printf '\033[1;36m[kernel]\033[0m %s\n' "$*"; }
@@ -78,7 +78,7 @@ conf_src="$(dirname "$0")/conf/LARUS"
 cp "${conf_src}" "${SRC_DIR}/sys/${ARCH}/conf/LARUS"
 log "конфиг LARUS установлен в sys/${ARCH}/conf/"
 
-log "сборка ядра LARUS (${JFLAG})"
+log "сборка ядра LARUS (-j${JFLAG})"
 make -C "${SRC_DIR}" -j"${JFLAG}" KERNCONF=LARUS buildkernel
 
 log "установка ядра в ${DESTDIR}"

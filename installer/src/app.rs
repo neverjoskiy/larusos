@@ -52,7 +52,7 @@ impl App {
 
     /// Перечитать список дисков (на экране выбора диска).
     pub fn refresh_disks(&mut self) {
-        self.disks = disk::list_disks().unwrap_or_default();
+        self.disks = disk::list_disks();
         if self.selected_disk >= self.disks.len() {
             self.selected_disk = 0;
         }

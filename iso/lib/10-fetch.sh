@@ -12,16 +12,26 @@
 #
 set -eu
 
-# _fetch <url> <outfile> — скачать с докачкой/повтором.
+# _fetch <url> <outfile> — скачать с повтором. Частичный файл удаляется
+# при ошибке, чтобы повторная попытка качала заново.
 _fetch() {
 	_url="$1"; _out="$2"
+	# Считаем файл валидным, если он больше 1 МБ (base/src/kernel.txz — десятки МБ).
 	if [ -f "$_out" ]; then
-		log "уже скачано: $_out"
-		return 0
+		_sz=$(wc -c <"$_out" 2>/dev/null || echo 0)
+		if [ "$_sz" -gt 1048576 ]; then
+			log "уже скачано: $_out"
+			return 0
+		fi
+		log "удаляю неполный файл: $_out"
+		rm -f "$_out"
 	fi
 	log "скачиваю: $_url"
-	# fetch: -o файл, -r повторы, -a auto, --no-verify-hostname не нужен.
-	fetch -r 3 -o "$_out" "$_url" || die "не удалось скачать $_url"
+	# fetch: -o файл, -r повторы, -a auto.
+	if ! fetch -r 3 -o "$_out" "$_url"; then
+		rm -f "$_out"
+		die "не удалось скачать $_url"
+	fi
 }
 
 fetch_base() {

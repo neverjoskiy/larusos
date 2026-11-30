@@ -51,9 +51,9 @@ impl Default for InstallConfig {
 }
 
 /// Полная установка. `progress(p, msg)` вызывается для обновления UI.
-pub fn install<F>(cfg: &InstallConfig, progress: F) -> Result<()>
+pub fn install<F>(cfg: &InstallConfig, mut progress: F) -> Result<()>
 where
-    F: Fn(u8, &str),
+    F: FnMut(u8, &str),
 {
     progress(2, "Разметка диска…");
     match cfg.fs {
