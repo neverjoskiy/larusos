@@ -37,8 +37,11 @@ pkg_install_group() {
 	ensure_dir "${STAGEPKG}"
 
 	log "докачиваю пакеты (группа $(basename "$_list")) на хосте"
+	# Качаем на ХОСТЕ (не в chroot): pkg -d с PKG_CACHEDIR. Это не требует
+	# готового chroot и не падает на «pkg upgrade». -n не используем, т.к.
+	# -d уже качает без установки.
 	# shellcheck disable=SC2086
-	pkg -d -c "${ROOTFS}" -o PKG_CACHEDIR="${STAGEPKG}" install -y -r FreeBSD \
+	pkg -d -o PKG_CACHEDIR="${STAGEPKG}" install -y -r FreeBSD \
 		${_pkgs} || die "не удалось докачать пакеты из $_list"
 
 	log "устанавливаю локальные .pkg в chroot (офлайн)"

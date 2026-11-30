@@ -110,10 +110,7 @@ nodevice sk
 # Legacy syscons (уходим в чистый vt)
 nodevice sc
 
-# Старые звуковые карты (оставляем только snd_hda)
-nodevice snd_cmi
-nodevice snd_csa
-nodevice snd_emu10kx
-nodevice snd_es137x
-nodevice snd_ich
-nodevice snd_via8233
+# Старые звуковые карты (оставляем только snd_hda). ВНИМАНИЕ: nodevice по
+# отсутствующему в GENERIC устройству — фатальная ошибка config(8). Набор
+# snd_* меняется между релизами, поэтому не перечисляем их здесь явно;
+# лишние драйверы не мешают, а snd_hda остаётся основным.
