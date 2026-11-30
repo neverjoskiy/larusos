@@ -44,7 +44,7 @@ jobs:
             echo "::warning::kernel.txz не найден — ISO будет собран с GENERIC (для smoke-теста)"
           fi
 
-      - name: Build LarusOS.iso in FreeBSD VM
+      - name: Build rootfs in FreeBSD VM
         uses: vmactions/freebsd-vm@v1
         with:
           release: "15.1"
@@ -53,21 +53,45 @@ jobs:
           run: |
             set -e
             # mtools нужен для fallback-сборки ESP (make_esp_file).
-            pkg install -y mtools || true
+            pkg install -y mtools xorriso || true
             # build-iso.sh читает DISTDIR/kernel.txz напрямую, если он уже там.
             if [ -f work/dist/kernel.txz ]; then
               export FROM_PKG=1
             else
-              # Fallback: тянем kernel.txz с зеркала (GENERIC) — только для smoke.
               export FROM_PKG=1
               export KERNEL_TXZ_URL="https://download.freebsd.org/releases/amd64/15.1-RELEASE/kernel.txz"
             fi
+            # Собираем rootfs и пакуем в rootfs.txz (ISO соберём на хосте —
+            # в VM не хватает диска на KDE + ISO одновременно).
+            export WORKDIR=work
+            export ROOTFS=work/rootfs
+            export PKG_GROUPS="base desktop gpu"
+            sh iso/build-iso.sh rootfs-only
+            ls -l work/rootfs.txz
+            sha256sum work/rootfs.txz
 
-            # Собираем ISO.
-            sh iso/build-iso.sh
-
-            ls -l work/img/LarusOS.iso
-            sha256sum work/img/LarusOS.iso
+      - name: Build ISO on host (xorriso)
+        run: |
+          set -e
+          sudo apt-get install -y xorriso mtools
+          mkdir -p work/rootfs
+          tar -C work/rootfs -xpf work/rootfs.txz
+          # ESP
+          mkdir -p work/esp/efi/boot work/esp/boot
+          cp work/rootfs/boot/loader.efi work/esp/efi/boot/bootx64.efi
+          cp work/rootfs/boot/loader.efi work/esp/boot/loader.efi
+          dd if=/dev/zero of=work/efiboot.img bs=512 count=1200 status=none
+          mformat -i work/efiboot.img -F ::
+          mcopy -i work/efiboot.img -s work/esp/efi ::efi
+          # ISO: BIOS (isolinux) + UEFI (efiboot.img)
+          mkdir -p work/rootfs/boot/cdboot
+          cp work/rootfs/boot/loader work/rootfs/boot/cdboot/loader 2>/dev/null || true
+          xorriso -as mkisofs -R -J -b boot/cdboot/loader -no-emul-boot \
+            -boot-load-size 4 -boot-info-table \
+            -eltorito-alt-boot -e efiboot.img -no-emul-boot \
+            -o work/img/LarusOS.iso work/rootfs
+          ls -l work/img/LarusOS.iso
+          sha256sum work/img/LarusOS.iso
 
       - name: Smoke test ISO
         uses: vmactions/freebsd-vm@v1

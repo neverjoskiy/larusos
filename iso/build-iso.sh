@@ -100,6 +100,14 @@ rm -f "${DISTDIR}/base.txz" "${DISTDIR}/src.txz" "${DISTDIR}/kernel.txz" 2>/dev/
 rm -rf "${ROOTFS}/var/cache/pkg" 2>/dev/null || true
 rm -rf "${ROOTFS}/tmp/allpkg.txt" 2>/dev/null || true
 
+# Режим rootfs-only: упаковать rootfs в rootfs.txz и выйти (ISO собирается на хосте).
+if [ "${1:-}" = "rootfs-only" ]; then
+	log "пакую rootfs в ${WORKDIR}/rootfs.txz"
+	tar -C "${ROOTFS}" -cpf "${WORKDIR}/rootfs.txz" .
+	ok "rootfs.txz готов: ${WORKDIR}/rootfs.txz"
+	exit 0
+fi
+
 # 6. Собрать ESP (UEFI).
 make_esp
 
