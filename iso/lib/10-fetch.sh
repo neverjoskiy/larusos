@@ -14,6 +14,10 @@ set -eu
 
 # _fetch <url> <outfile> — скачать с повтором. Частичный файл удаляется
 # при ошибке, чтобы повторная попытка качала заново.
+#
+# В FreeBSD 15 `fetch -o <file>` может вести себя как «-o directory» и
+# падать с «is not a directory». Поэтому качаем в текущий каталог (fetch
+# без -o сохраняет под именем из URL), затем переименовываем.
 _fetch() {
 	_url="$1"; _out="$2"
 	# Считаем файл валидным, если он больше 1 МБ (base/src/kernel.txz — десятки МБ).
@@ -27,13 +31,20 @@ _fetch() {
 		rm -f "$_out"
 	fi
 	log "скачиваю: $_url"
-	# fetch -o требует, чтобы родительский каталог существовал.
-	mkdir -p "$(dirname "$_out")"
-	# fetch: -o файл, -r повторы, -a auto.
-	if ! fetch -r 3 -o "$_out" "$_url"; then
+	_outdir=$(dirname "$_out")
+	_outname=$(basename "$_out")
+	mkdir -p "$_outdir"
+	# fetch без -o: сохраняет в текущий каталог под именем из URL.
+	if ! ( cd "$_outdir" && fetch -r 3 "$_url" ); then
 		rm -f "$_out"
 		die "не удалось скачать $_url"
 	fi
+	# fetch сохранил под именем из URL (последний сегмент). Переименуем.
+	_fetched="${_outdir}/$(basename "$_url")"
+	if [ -f "$_fetched" ] && [ "$_fetched" != "$_out" ]; then
+		mv -f "$_fetched" "$_out"
+	fi
+	[ -f "$_out" ] || die "fetch не создал $_out"
 }
 
 fetch_base() {
