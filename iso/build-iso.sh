@@ -93,6 +93,13 @@ configure_all
 # 5. Установить/собрать ядро LARUS.
 install_kernel
 
+# 5b. Освободить место: удалить архивы и кэш pkg (нужны были только для установки).
+log "очищаю временные файлы (освобождение места)"
+rm -rf "${WORKDIR}/src" 2>/dev/null || true
+rm -f "${DISTDIR}/base.txz" "${DISTDIR}/src.txz" "${DISTDIR}/kernel.txz" 2>/dev/null || true
+rm -rf "${ROOTFS}/var/cache/pkg" 2>/dev/null || true
+rm -rf "${ROOTFS}/tmp/allpkg.txt" 2>/dev/null || true
+
 # 6. Собрать ESP (UEFI).
 make_esp
 
