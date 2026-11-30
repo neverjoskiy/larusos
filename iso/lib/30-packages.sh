@@ -47,9 +47,17 @@ pkg_install_group() {
 		${_pkgs} || warn "pkg -d вернул non-zero (возможно, пакеты уже в кэше)"
 
 	log "устанавливаю локальные .pkg в chroot (офлайн)"
-	find "${STAGEPKG}" -maxdepth 3 -name '*.pkg' -print >"${STAGEPKG}/all.txt"
+	# pkg -d качает в PKG_CACHEDIR (STAGEPKG) или в дефолт /var/cache/pkg
+	# внутри chroot. Ищем в обоих местах.
+	find "${STAGEPKG}" "${ROOTFS}/var/cache/pkg" -maxdepth 3 -name '*.pkg' -print 2>/dev/null >"${STAGEPKG}/all.txt"
 	if [ ! -s "${STAGEPKG}/all.txt" ]; then
-		die "pkg -d не скачал ни одного .pkg для группы $(basename "$_list")"
+		# Fallback: pkg -d мог не скачать (всё уже установлено). Пробуем
+		# pkg add напрямую из репо (онлайн) — работает, если сеть есть.
+		warn "pkg -d не скачал .pkg; пробую pkg add из репо (онлайн)"
+		# shellcheck disable=SC2086
+		chroot_run pkg install -y ${_pkgs} || die "pkg install не сработал"
+		ok "группа $(basename "$_list") установлена (онлайн)"
+		return 0
 	fi
 
 	# Копируем список в chroot и ставим пакеты без обращения к сети (-U).
