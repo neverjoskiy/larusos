@@ -73,9 +73,9 @@ jobs:
       - name: Build ISO on host (xorriso)
         run: |
           set -e
-          sudo apt-get install -y xorriso mtools
+          sudo apt-get install -y xorriso mtools zstd
           mkdir -p work/rootfs
-          tar -C work/rootfs -xpf work/rootfs.txz
+          tar -C work/rootfs --use-compress-program=unzstd -xpf work/rootfs.txz
           # ESP
           mkdir -p work/esp/efi/boot work/esp/boot
           cp work/rootfs/boot/loader.efi work/esp/efi/boot/bootx64.efi

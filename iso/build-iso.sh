@@ -93,17 +93,22 @@ configure_all
 # 5. Установить/собрать ядро LARUS.
 install_kernel
 
-# 5b. Освободить место: удалить архивы и кэш pkg (нужны были только для установки).
+# 5b. Освободить место: удалить архивы, кэш pkg и ненужные файлы (man/doc/locale).
 log "очищаю временные файлы (освобождение места)"
 rm -rf "${WORKDIR}/src" 2>/dev/null || true
 rm -f "${DISTDIR}/base.txz" "${DISTDIR}/src.txz" "${DISTDIR}/kernel.txz" 2>/dev/null || true
 rm -rf "${ROOTFS}/var/cache/pkg" 2>/dev/null || true
 rm -rf "${ROOTFS}/tmp/allpkg.txt" 2>/dev/null || true
+# Удаляем man/doc/locale — экономит ~1 ГБ и ускоряет tar/rsync.
+rm -rf "${ROOTFS}/usr/share/man" "${ROOTFS}/usr/local/share/man" 2>/dev/null || true
+rm -rf "${ROOTFS}/usr/share/doc" "${ROOTFS}/usr/local/share/doc" 2>/dev/null || true
+find "${ROOTFS}/usr/share/locale" -mindepth 1 -maxdepth 1 -type d 2>/dev/null \
+	! -name 'en*' ! -name 'locale.alias' -exec rm -rf {} + 2>/dev/null || true
 
-# Режим rootfs-only: упаковать rootfs в rootfs.txz и выйти (ISO собирается на хосте).
+# Режим rootfs-only: упаковать rootfs в rootfs.txz (сжатый) и выйти.
 if [ "${1:-}" = "rootfs-only" ]; then
-	log "пакую rootfs в ${WORKDIR}/rootfs.txz"
-	tar -C "${ROOTFS}" -cpf "${WORKDIR}/rootfs.txz" .
+	log "пакую rootfs в ${WORKDIR}/rootfs.txz (сжатие zstd)"
+	tar -C "${ROOTFS}" -cpf - . | zstd -T0 -3 >"${WORKDIR}/rootfs.txz"
 	ok "rootfs.txz готов: ${WORKDIR}/rootfs.txz"
 	exit 0
 fi
