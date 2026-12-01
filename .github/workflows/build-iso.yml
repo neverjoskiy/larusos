@@ -44,7 +44,7 @@ jobs:
             echo "::warning::kernel.txz не найден — ISO будет собран с GENERIC (для smoke-теста)"
           fi
 
-      - name: Build rootfs in FreeBSD VM
+      - name: Build LarusOS.iso in FreeBSD VM
         uses: vmactions/freebsd-vm@v1
         with:
           release: "15.1"
@@ -52,59 +52,33 @@ jobs:
           sync: rsync
           run: |
             set -e
-            # mtools нужен для fallback-сборки ESP (make_esp_file).
+            # mtools + xorriso для сборки ESP и ISO прямо в VM.
             pkg install -y mtools xorriso || true
-            # build-iso.sh читает DISTDIR/kernel.txz напрямую, если он уже там.
             if [ -f work/dist/kernel.txz ]; then
               export FROM_PKG=1
             else
               export FROM_PKG=1
               export KERNEL_TXZ_URL="https://download.freebsd.org/releases/amd64/15.1-RELEASE/kernel.txz"
             fi
-            # Собираем rootfs и пакуем в rootfs.txz (ISO соберём на хосте —
-            # в VM не хватает диска на KDE + ISO одновременно).
-            # Примечание: desktop-группа (KDE Plasma 6 ~2ГБ) не влезает в
-            # стандартный CI-диск. ISO собирается minimal (base+gpu+ядро LARUS),
-            # KDE можно доустановить через `lr -S plasma6-plasma`.
+            # Minimal ISO (base+gpu+ядро LARUS). KDE ~2ГБ не влезает в CI-диск;
+            # доустановить: lr -S plasma6-plasma.
             export WORKDIR=work
             export ROOTFS=work/rootfs
             export PKG_GROUPS="base gpu"
-            sh iso/build-iso.sh rootfs-only
-            ls -l work/rootfs.txz
-            sha256sum work/rootfs.txz
-            # Разбиваем на чанки <500МБ — rsync copyback рвётся на больших файлах.
-            rm -f work/rootfs.part-*
-            split -b 500m work/rootfs.txz work/rootfs.part-
-            ls -l work/rootfs.part-*
+            sh iso/build-iso.sh
+            ls -l work/img/LarusOS.iso
+            sha256sum work/img/LarusOS.iso
+            # Разбиваем ISO на чанки <500МБ для rsync copyback.
+            rm -f work/iso.part-*
+            split -b 500m work/img/LarusOS.iso work/iso.part-
+            ls -l work/iso.part-*
 
-      - name: Build ISO on host (xorriso)
+      - name: Assemble ISO on host
         run: |
           set -e
-          sudo apt-get install -y xorriso mtools zstd
-          # Чистим apt-кэш для экономии места.
-          sudo rm -rf /var/cache/apt/archives/*.deb 2>/dev/null || true
-          mkdir -p work/rootfs
-          # Собираем rootfs.txz из чанков и распаковываем.
-          cat work/rootfs.part-* > work/rootfs.txz
-          rm -f work/rootfs.part-*
-          sudo tar -C work/rootfs --use-compress-program=unzstd -xpf work/rootfs.txz
-          rm -f work/rootfs.txz
-          # ESP
-          mkdir -p work/esp/efi/boot work/esp/boot
-          cp work/rootfs/boot/loader.efi work/esp/efi/boot/bootx64.efi
-          cp work/rootfs/boot/loader.efi work/esp/boot/loader.efi
-          dd if=/dev/zero of=work/efiboot.img bs=512 count=1200 status=none
-          mformat -i work/efiboot.img -F ::
-          mcopy -i work/efiboot.img -s work/esp/efi ::efi
-          # ISO: BIOS (isolinux) + UEFI (efiboot.img)
-          mkdir -p work/rootfs/boot/cdboot
-          cp work/rootfs/boot/loader work/rootfs/boot/cdboot/loader 2>/dev/null || true
-          xorriso -as mkisofs -R -J -b boot/cdboot/loader -no-emul-boot \
-            -boot-load-size 4 -boot-info-table \
-            -eltorito-alt-boot -e efiboot.img -no-emul-boot \
-            -o work/img/LarusOS.iso work/rootfs
-          ls -l work/img/LarusOS.iso
-          sha256sum work/img/LarusOS.iso
+          cat work/iso.part-* > work/LarusOS.iso
+          ls -l work/LarusOS.iso
+          sha256sum work/LarusOS.iso
 
       - name: Smoke test ISO
         uses: vmactions/freebsd-vm@v1
@@ -114,14 +88,14 @@ jobs:
           sync: rsync
           run: |
             set -e
-            test -f work/img/LarusOS.iso
-            sh tests/smoke-iso.sh work/img/LarusOS.iso
+            test -f work/LarusOS.iso
+            sh tests/smoke-iso.sh work/LarusOS.iso
 
       - name: Upload ISO artifact
         uses: actions/upload-artifact@v4
         with:
           name: LarusOS-iso
-          path: work/img/LarusOS.iso
+          path: work/LarusOS.iso
           if-no-files-found: error
 
       - name: Publish to Release (optional)
@@ -130,7 +104,7 @@ jobs:
         with:
           tag_name: latest-iso
           name: "LarusOS ISO (latest)"
-          files: work/img/LarusOS.iso
+          files: work/LarusOS.iso
           body: "Автоматическая сборка загрузочного LarusOS.iso (FreeBSD 15.1, ядро LARUS)."
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
