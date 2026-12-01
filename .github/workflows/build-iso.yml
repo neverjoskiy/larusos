@@ -63,9 +63,12 @@ jobs:
             fi
             # Собираем rootfs и пакуем в rootfs.txz (ISO соберём на хосте —
             # в VM не хватает диска на KDE + ISO одновременно).
+            # Примечание: desktop-группа (KDE Plasma 6 ~2ГБ) не влезает в
+            # стандартный CI-диск. ISO собирается minimal (base+gpu+ядро LARUS),
+            # KDE можно доустановить через `lr -S plasma6-plasma`.
             export WORKDIR=work
             export ROOTFS=work/rootfs
-            export PKG_GROUPS="base desktop gpu"
+            export PKG_GROUPS="base gpu"
             sh iso/build-iso.sh rootfs-only
             ls -l work/rootfs.txz
             sha256sum work/rootfs.txz
