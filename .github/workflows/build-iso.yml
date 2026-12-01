@@ -78,10 +78,14 @@ jobs:
         run: |
           set -e
           sudo apt-get install -y xorriso mtools zstd
+          # Чистим apt-кэш для экономии места.
+          sudo rm -rf /var/cache/apt/archives/*.deb 2>/dev/null || true
           mkdir -p work/rootfs
           # Собираем rootfs.txz из чанков и распаковываем.
           cat work/rootfs.part-* > work/rootfs.txz
+          rm -f work/rootfs.part-*
           sudo tar -C work/rootfs --use-compress-program=unzstd -xpf work/rootfs.txz
+          rm -f work/rootfs.txz
           # ESP
           mkdir -p work/esp/efi/boot work/esp/boot
           cp work/rootfs/boot/loader.efi work/esp/efi/boot/bootx64.efi
