@@ -19,13 +19,14 @@ build_iso() {
 
 	log "собираю ISO: ${_iso}"
 
-	# makefs cd9660 с El Torito. Для amd64 boot system = efi, файл = boot/loader.
+	# makefs cd9660 с El Torito. Для amd64 boot system = efi, файл = boot/loader.efi
+	# (PE-загрузчик для UEFI). ВАЖНО: boot/loader (без .efi) — это FreeBSD ELF
+	# loader для BIOS, он НЕ работает как El Torito EFI boot image.
 	# makefs lstat делает относительно CWD, поэтому cd в rootfs.
-	# В FreeBSD 15 нет опции boot-catalogue — каталог El Torito создаётся автоматически.
 	_iso_abs="$(cd "$(dirname "$_iso")" && pwd)/$(basename "$_iso")"
 	( cd "${ROOTFS}" && makefs -t cd9660 \
 		-o rockridge \
-		-o "bootimage=efi;boot/loader" \
+		-o "bootimage=efi;boot/loader.efi" \
 		-o no-emul-boot \
 		"$_iso_abs" . ) || die "makefs не сработал"
 
