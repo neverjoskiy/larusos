@@ -19,16 +19,13 @@ build_iso() {
 
 	log "собираю ISO: ${_iso}"
 
-	# makefs cd9660 с El Torito. Для amd64 boot system = efi.
-	# bootimage требует формат 'system;filename': efi;boot/loader.
-	_bootimg="boot/cdboot"
-	[ -f "${ROOTFS}/boot/cdboot" ] || _bootimg="boot/loader"
-
+	# makefs cd9660 с El Torito. Для amd64 boot system = efi, файл = boot/loader.
+	# (cdboot отсутствует в base.txz 15.1; efi использует loader.)
 	makefs -t cd9660 \
 		-o rockridge \
-		-o "bootimage=efi;${_bootimg}" \
+		-o "bootimage=efi;boot/loader" \
 		-o no-emul-boot \
-		-o "boot-catalogue=${_bootimg}" \
+		-o "boot-catalogue=boot/loader" \
 		"$_iso" "${ROOTFS}" || die "makefs не сработал"
 
 	[ -f "$_iso" ] || die "ISO не создан"
