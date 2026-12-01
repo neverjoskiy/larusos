@@ -20,13 +20,14 @@ build_iso() {
 	log "собираю ISO: ${_iso}"
 
 	# makefs cd9660 с El Torito. Для amd64 boot system = efi, файл = boot/loader.
-	# (cdboot отсутствует в base.txz 15.1; efi использует loader.)
-	makefs -t cd9660 \
+	# makefs lstat делает относительно CWD, поэтому cd в rootfs.
+	_iso_abs="$(cd "$(dirname "$_iso")" && pwd)/$(basename "$_iso")"
+	( cd "${ROOTFS}" && makefs -t cd9660 \
 		-o rockridge \
 		-o "bootimage=efi;boot/loader" \
 		-o no-emul-boot \
 		-o "boot-catalogue=boot/loader" \
-		"$_iso" "${ROOTFS}" || die "makefs не сработал"
+		"$_iso_abs" . ) || die "makefs не сработал"
 
 	[ -f "$_iso" ] || die "ISO не создан"
 	ok "ISO готов: $_iso ($(sha256 "$_iso" | cut -c1-16)…)"
