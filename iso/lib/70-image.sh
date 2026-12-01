@@ -19,25 +19,17 @@ build_iso() {
 
 	log "собираю ISO: ${_iso}"
 
-	# makefs cd9660 с El Torito (BIOS). ВНИМАНИЕ: makefs НЕ поддерживает
-	# UEFI-опции (efi-bootimage и т.п.) — это опции xorriso/genisoimage.
-	# Для гибридного BIOS+UEFI ISO makefs собирает BIOS-часть, а UEFI
-	# добавляется отдельно (см. docs/ISO.md). Здесь — BIOS-загрузка.
-	#   -o bootimage=<rootfs>/boot/cdboot   — BIOS загрузчик (no-emul)
-	#   -o no-emul-boot                     — не эмулировать floppy
-	#   -o boot-catalogue=<...>             — каталог El Torito
-	#   -o rockridge                        — длинные имена/симлинки
-	#   -o volume-id=LarusOS
-	_boot="${ROOTFS}/boot/cdboot"
-	[ -f "$_boot" ] || _boot="${ROOTFS}/boot/loader"
+	# makefs cd9660 с El Torito (BIOS). Синтаксис makefs: -o opt=val.
+	# bootimage задаётся относительно rootfs (путь внутри образа).
+	# Если /boot/cdboot отсутствует — используем /boot/loader.
+	_bootimg="boot/cdboot"
+	[ -f "${ROOTFS}/boot/cdboot" ] || _bootimg="boot/loader"
 
 	makefs -t cd9660 \
 		-o rockridge \
-		-o volume-id="LarusOS" \
-		-o publisher="LarusOS" \
-		-o bootimage="$_boot" \
+		-o "bootimage=${_bootimg}" \
 		-o no-emul-boot \
-		-o boot-catalogue="boot/cdboot" \
+		-o "boot-catalogue=${_bootimg}" \
 		"$_iso" "${ROOTFS}" || die "makefs не сработал"
 
 	[ -f "$_iso" ] || die "ISO не создан"
