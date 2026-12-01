@@ -21,12 +21,12 @@ build_iso() {
 
 	# makefs cd9660 с El Torito. Для amd64 boot system = efi, файл = boot/loader.
 	# makefs lstat делает относительно CWD, поэтому cd в rootfs.
+	# В FreeBSD 15 нет опции boot-catalogue — каталог El Torito создаётся автоматически.
 	_iso_abs="$(cd "$(dirname "$_iso")" && pwd)/$(basename "$_iso")"
 	( cd "${ROOTFS}" && makefs -t cd9660 \
 		-o rockridge \
 		-o "bootimage=efi;boot/loader" \
 		-o no-emul-boot \
-		-o "boot-catalogue=boot/loader" \
 		"$_iso_abs" . ) || die "makefs не сработал"
 
 	[ -f "$_iso" ] || die "ISO не создан"
