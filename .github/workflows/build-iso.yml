@@ -75,7 +75,7 @@ jobs:
           set -e
           sudo apt-get install -y xorriso mtools zstd
           mkdir -p work/rootfs
-          tar -C work/rootfs --use-compress-program=unzstd -xpf work/rootfs.txz
+          sudo tar -C work/rootfs --use-compress-program=unzstd -xpf work/rootfs.txz
           # ESP
           mkdir -p work/esp/efi/boot work/esp/boot
           cp work/rootfs/boot/loader.efi work/esp/efi/boot/bootx64.efi
