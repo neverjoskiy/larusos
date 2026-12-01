@@ -69,12 +69,18 @@ jobs:
             sh iso/build-iso.sh rootfs-only
             ls -l work/rootfs.txz
             sha256sum work/rootfs.txz
+            # Разбиваем на чанки <500МБ — rsync copyback рвётся на больших файлах.
+            rm -f work/rootfs.part-*
+            split -b 500m work/rootfs.txz work/rootfs.part-
+            ls -l work/rootfs.part-*
 
       - name: Build ISO on host (xorriso)
         run: |
           set -e
           sudo apt-get install -y xorriso mtools zstd
           mkdir -p work/rootfs
+          # Собираем rootfs.txz из чанков и распаковываем.
+          cat work/rootfs.part-* > work/rootfs.txz
           sudo tar -C work/rootfs --use-compress-program=unzstd -xpf work/rootfs.txz
           # ESP
           mkdir -p work/esp/efi/boot work/esp/boot
