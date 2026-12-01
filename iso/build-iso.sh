@@ -104,6 +104,10 @@ rm -rf "${ROOTFS}/usr/share/man" "${ROOTFS}/usr/local/share/man" 2>/dev/null || 
 rm -rf "${ROOTFS}/usr/share/doc" "${ROOTFS}/usr/local/share/doc" 2>/dev/null || true
 find "${ROOTFS}/usr/share/locale" -mindepth 1 -maxdepth 1 -type d 2>/dev/null \
 	! -name 'en*' ! -name 'locale.alias' -exec rm -rf {} + 2>/dev/null || true
+# Диагностика места.
+log "свободное место:"
+df -h "${ROOTFS}" 2>/dev/null || df -h 2>/dev/null || true
+du -sh "${ROOTFS}" 2>/dev/null || true
 
 # Режим rootfs-only: упаковать rootfs в rootfs.txz (сжатый) и выйти.
 if [ "${1:-}" = "rootfs-only" ]; then
