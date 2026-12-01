@@ -66,7 +66,8 @@ _make_esp_manual() {
 	_esp="$1"
 	require_cmd mformat mcopy
 	_dd="${_esp}.dd"
-	dd if=/dev/zero of="$_dd" bs=512 count=1200 status=none
+	# 2880 блоков = 1.44 МБ (минимальный размер для FAT12, mformat -F ::).
+	dd if=/dev/zero of="$_dd" bs=512 count=2880 2>/dev/null
 	mformat -i "$_dd" -F ::
 	mcopy -i "$_dd" "${ROOTFS}/boot/loader.efi" ::efi/boot/bootx64.efi 2>/dev/null || {
 		ensure_dir "${ESPDIR}/stage/efi/boot"
