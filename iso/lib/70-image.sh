@@ -44,7 +44,7 @@ build_iso() {
 	gpart destroy -F "${_dev}" 2>/dev/null || true
 	gpart create -s gpt "${_dev}"
 	# ESP: 100МБ, тип efi.
-	gpart add -t efi -s 100m -l efi "${_dev}"
+	gpart add -t efi -s 512m -l efi "${_dev}"
 	# Root: остаток, тип freebsd-ufs.
 	gpart add -t freebsd-ufs -l rootfs "${_dev}"
 	gpart bootcode -b /boot/pmbr "${_dev}"
