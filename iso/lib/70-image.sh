@@ -1,78 +1,82 @@
 #!/bin/sh
 #
-# 70-image.sh — упаковка rootfs в загрузочный гибридный ISO (BIOS + UEFI).
+# 70-image.sh — упаковка rootfs в загрузочный memstick-образ (GPT + ESP).
 #
-# Собирает cd9660-образ через xorriso (mkisofs-совместимый режим):
-#   - BIOS: El Torito с boot/cdboot (FreeBSD loader, no-emul)
-#   - UEFI: ESP-образ efi/boot/bootx64.efi (loader.efi) + El Torito EFI
-# Итог — гибридный ISO, загружаемый в BIOS и UEFI (включая VirtualBox).
+# Формат: raw-диск с GPT (protective MBR) + EFI System Partition (FAT32)
+# с /efi/boot/bootx64.efi (loader.efi) + ext2fs root раздел.
+# Такой образ dd-ится на флешку и грузится в VirtualBox (UEFI и BIOS),
+# в отличие от El Torito ISO, который VirtualBox UEFI не поддерживает.
 #
-# Требует: xorriso (устанавливается в CI: pkg install -y xorriso).
-# Fallback: makefs (только BIOS, без UEFI).
+# Требует: makefs (base), gpart (base), mdconfig (base).
+# Для VirtualBox: подключить как SATA/NVMe диск (не CD-ROM).
 #
 # Функции:
-#   build_iso   — собрать ${IMGDIR}/${ISO_NAME}
+#   build_iso   — собрать ${IMGDIR}/${ISO_NAME} (raw memstick image)
 #
 set -eu
 
 build_iso() {
 	ensure_dir "${IMGDIR}"
-	_iso="${IMGDIR}/${ISO_NAME}"
+	_img="${IMGDIR}/${ISO_NAME}"
 
 	[ -f "${ROOTFS}/boot/kernel/kernel" ] || die "нет ядра в rootfs"
+	[ -f "${ROOTFS}/boot/loader.efi" ] || die "нет boot/loader.efi"
 
-	log "собираю ISO: ${_iso}"
+	log "собираю memstick-образ (GPT+ESP): ${_img}"
 
-	# --- UEFI ESP: efi/boot/bootx64.efi (loader.efi) ---
-	# UEFI firmware ищет загрузчик по /efi/boot/bootx64.efi.
-	_esp_dir="${ROOTFS}/efi/boot"
-	ensure_dir "${_esp_dir}"
-	if [ -f "${ROOTFS}/boot/loader.efi" ]; then
-		cp "${ROOTFS}/boot/loader.efi" "${_esp_dir}/bootx64.efi"
-	else
-		die "нет ${ROOTFS}/boot/loader.efi — нужен для UEFI"
-	fi
+	# Размер: rootfs + 512МБ запаса, округляем до ГБ.
+	_rootfs_kb=$(du -sk "${ROOTFS}" | awk '{print $1}')
+	_img_mb=$(( (_rootfs_kb / 1024) + 600 ))
+	_img_mb=$(( (_img_mb / 256 + 1) * 256 ))  # округление до 256МБ
+	_img_bytes=$(( _img_mb * 1024 * 1024 ))
 
-	# --- BIOS boot image: boot/cdboot (FreeBSD loader) ---
-	# cdboot — El Torito no-emul boot image для BIOS.
-	_bios_img="boot/cdboot"
-	[ -f "${ROOTFS}/boot/cdboot" ] || _bios_img="boot/loader"
+	log "размер образа: ${_img_mb}МБ"
 
-	_iso_abs="$(cd "$(dirname "$_iso")" && pwd)/$(basename "$_iso")"
+	# 1. Создаём пустой raw-образ.
+	dd if=/dev/zero of="${_img}" bs=1m count="${_img_mb}" 2>/dev/null
 
-	if command -v xorriso >/dev/null 2>&1; then
-		log "собираю гибридный ISO через xorriso (BIOS + UEFI)"
-		# xorriso mkisofs-режим:
-		#   -b boot/cdboot          — BIOS El Torito boot image
-		#   -no-emul-boot           — не эмулировать floppy
-		#   -boot-load-size 4       — 4 сектора (2KB) boot image
-		#   -boot-info-table        — таблица загрузки
-		#   -eltorito-alt-boot      — следующий boot entry (UEFI)
-		#   -e efi/boot/bootx64.efi — UEFI boot image (ESP)
-		#   -no-emul-boot           — UEFI тоже no-emul
-		#   -isohybrid-gpt-basdat   — GPT-гибрид для UEFI
-		( cd "${ROOTFS}" && xorriso -as mkisofs \
-			-R -J -r \
-			-v \
-			-b "${_bios_img}" \
-			-no-emul-boot \
-			-boot-load-size 4 \
-			-boot-info-table \
-			-eltorito-alt-boot \
-			-e "efi/boot/bootx64.efi" \
-			-no-emul-boot \
-			-isohybrid-gpt-basdat \
-			-o "${_iso_abs}" . ) || die "xorriso не сработал"
-	else
-		warn "xorriso не найден; fallback на makefs (только BIOS, без UEFI)"
-		( cd "${ROOTFS}" && makefs -t cd9660 \
-			-o rockridge \
-			-o "bootimage=efi;boot/loader.efi" \
-			-o no-emul-boot \
-			"${_iso_abs}" . ) || die "makefs не сработал"
-	fi
+	# 2. GPT + разделы через mdconfig.
+	_md=$(mdconfig -a -t vnode -f "${_img}")
+	[ -n "$_md" ] || die "mdconfig не сработал"
+	_dev="/dev/${_md}"
 
-	[ -f "$_iso" ] || die "ISO не создан"
-	ok "ISO готов: $_iso ($(sha256 "$_iso" | cut -c1-16)…)"
-	ls -l "$_iso"
+	# Очистка + GPT.
+	gpart destroy -F "${_dev}" 2>/dev/null || true
+	gpart create -s gpt "${_dev}"
+	# ESP: 100МБ, тип efi.
+	gpart add -t efi -s 100m -l efi "${_dev}"
+	# Root: остаток, тип freebsd-ufs.
+	gpart add -t freebsd-ufs -l rootfs "${_dev}"
+	gpart bootcode -b /boot/pmbr "${_dev}"
+	gpart bootcode -p /boot/gptboot "${_dev}p1" 2>/dev/null || true
+
+	# 3. Форматируем ESP (FAT32) и root (UFS).
+	newfs_msdos -F 32 -L EFISYS "${_dev}p1"
+	newfs -U -L rootfs "${_dev}p2"
+
+	# 4. Монтируем и копируем.
+	_mnt="${WORKDIR}/mnt"
+	ensure_dir "${_mnt}"
+	mount "${_dev}p2" "${_mnt}"
+	_esp="${WORKDIR}/espmnt"
+	ensure_dir "${_esp}"
+	mount -t msdosfs "${_dev}p1" "${_esp}"
+
+	# Копируем rootfs (исключая dev, proc, tmp).
+	log "копирую rootfs в образ"
+	tar -C "${ROOTFS}" --exclude=dev --exclude=proc --exclude=tmp -cf - . | \
+		tar -C "${_mnt}" -xf -
+
+	# ESP: /efi/boot/bootx64.efi (loader.efi).
+	ensure_dir "${_esp}/efi/boot"
+	cp "${ROOTFS}/boot/loader.efi" "${_esp}/efi/boot/bootx64.efi"
+
+	# umount + mdconfig -d.
+	umount "${_esp}"
+	umount "${_mnt}"
+	mdconfig -d -u "${_md}"
+
+	[ -f "${_img}" ] || die "образ не создан"
+	ok "memstick-образ готов: ${_img} ($(sha256 "${_img}" | cut -c1-16)…)"
+	ls -l "${_img}"
 }

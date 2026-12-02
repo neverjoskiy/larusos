@@ -80,34 +80,35 @@ jobs:
           ls -l work/LarusOS.iso
           sha256sum work/LarusOS.iso
 
-      - name: Smoke test ISO (host)
+      - name: Smoke test image (host)
         run: |
           set -e
           test -f work/LarusOS.iso
-          # Базовая проверка ISO (без QEMU — QEMU нет на хосте).
+          # Memstick-образ: raw disk с GPT.
           sz=$(wc -c < work/LarusOS.iso)
           [ "$sz" -gt 1048576 ]
-          echo "ISO size: $sz bytes"
-          # Проверка загрузочных маркеров.
-          for m in "boot/kernel" "loader.efi" "bootx64.efi"; do
-            strings work/LarusOS.iso 2>/dev/null | grep -q "$m" && echo "found: $m" || echo "missing: $m"
-          done
+          echo "Image size: $sz bytes"
+          # Проверка GPT-сигнатуры (EFI PART в конце LBA1).
+          python -c "
+d=open('work/LarusOS.iso','rb').read(1024)
+assert d[512:520]==b'EFI PART', 'no GPT signature'
+print('GPT signature found')
+"
 
-      - name: Boot ISO in QEMU (UEFI + BIOS serial capture)
+      - name: Boot image in QEMU (UEFI + BIOS serial capture)
         run: |
           set -e
           sudo apt-get install -y qemu-system-x86 ovmf
-          # OVMF 4M требует -drive if=pflash (не -bios, который для 2M PC BIOS).
           OVMF_CODE=$(find /usr/share -name 'OVMF_CODE*.fd' 2>/dev/null | head -1)
           [ -n "$OVMF_CODE" ] || OVMF_CODE=$(find /usr/share -name 'OVMF*.fd' 2>/dev/null | head -1)
           OVMF_VARS=$(find /usr/share -name 'OVMF_VARS*.fd' 2>/dev/null | head -1)
           echo "Using OVMF_CODE: $OVMF_CODE  VARS: $OVMF_VARS"
           cp "$OVMF_CODE" work/ovmf_code.fd
           cp "$OVMF_VARS" work/ovmf_vars.fd 2>/dev/null || cp /usr/share/OVMF/OVMF_VARS.fd work/ovmf_vars.fd 2>/dev/null || true
-          # BIOS-загрузка: El Torito cdboot (FreeBSD loader), -nographic serial.
-          # Если BIOS грузится — проблема только в UEFI El Torito (VirtualBox UEFI не грузит El Torito EFI).
-          timeout 60 qemu-system-x86_64 -m 2048 -cdrom work/LarusOS.iso \
-            -nographic -serial mon:stdio -no-reboot -boot d \
+          # BIOS-загрузка: raw disk как SATA, -nographic serial.
+          timeout 60 qemu-system-x86_64 -m 2048 \
+            -drive if=sata,format=raw,file=work/LarusOS.iso \
+            -nographic -serial mon:stdio -no-reboot \
             2>&1 | tee work/boot-bios.log || true
           echo "=== BIOS boot log (tail) ==="
           tail -30 work/boot-bios.log
@@ -116,8 +117,9 @@ jobs:
           else
             echo "WARNING: no BIOS boot output"
           fi
-          # UEFI-загрузка (OVMF pflash) — для сравнения.
-          timeout 60 qemu-system-x86_64 -m 2048 -cdrom work/LarusOS.iso \
+          # UEFI-загрузка (OVMF pflash) — raw disk как SATA.
+          timeout 60 qemu-system-x86_64 -m 2048 \
+            -drive if=sata,format=raw,file=work/LarusOS.iso \
             -drive if=pflash,format=raw,readonly=on,file=work/ovmf_code.fd \
             -drive if=pflash,format=raw,file=work/ovmf_vars.fd \
             -nographic -serial mon:stdio -no-reboot \
