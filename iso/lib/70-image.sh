@@ -51,7 +51,7 @@ build_iso() {
 	gpart bootcode -p /boot/gptboot "${_dev}p1" 2>/dev/null || true
 
 	# 3. Форматируем ESP (FAT32) и root (UFS).
-	newfs_msdos -F 32 -L EFISYS "${_dev}p1"
+	newfs_msdos -F 32 -c 1 -L EFISYS "${_dev}p1"
 	newfs -U -L rootfs "${_dev}p2"
 
 	# 4. Монтируем и копируем.
