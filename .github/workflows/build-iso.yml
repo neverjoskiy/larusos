@@ -104,8 +104,19 @@ jobs:
           echo "Using OVMF_CODE: $OVMF_CODE  VARS: $OVMF_VARS"
           cp "$OVMF_CODE" work/ovmf_code.fd
           cp "$OVMF_VARS" work/ovmf_vars.fd 2>/dev/null || cp /usr/share/OVMF/OVMF_VARS.fd work/ovmf_vars.fd 2>/dev/null || true
-          # UEFI-загрузка: OVMF через pflash, -nographic (serial → stdout).
-          # Ловим 60с вывода; ISO должен дойти до loader> или ядра.
+          # BIOS-загрузка: El Torito cdboot (FreeBSD loader), -nographic serial.
+          # Если BIOS грузится — проблема только в UEFI El Torito (VirtualBox UEFI не грузит El Torito EFI).
+          timeout 60 qemu-system-x86_64 -m 2048 -cdrom work/LarusOS.iso \
+            -nographic -serial mon:stdio -no-reboot -boot d \
+            2>&1 | tee work/boot-bios.log || true
+          echo "=== BIOS boot log (tail) ==="
+          tail -30 work/boot-bios.log
+          if grep -qiE 'loader|FreeBSD|Larus|kernel|panic|error|can.t find|no.*boot|Booting' work/boot-bios.log; then
+            echo "BIOS boot produced output"
+          else
+            echo "WARNING: no BIOS boot output"
+          fi
+          # UEFI-загрузка (OVMF pflash) — для сравнения.
           timeout 60 qemu-system-x86_64 -m 2048 -cdrom work/LarusOS.iso \
             -drive if=pflash,format=raw,readonly=on,file=work/ovmf_code.fd \
             -drive if=pflash,format=raw,file=work/ovmf_vars.fd \
@@ -113,12 +124,6 @@ jobs:
             2>&1 | tee work/boot-uefi.log || true
           echo "=== UEFI boot log (tail) ==="
           tail -30 work/boot-uefi.log
-          # Проверка: загрузчик/ядро подали признаки жизни.
-          if grep -qiE 'loader|FreeBSD|Larus|kernel|panic|error|can.t find|no.*boot' work/boot-uefi.log; then
-            echo "UEFI boot produced output"
-          else
-            echo "WARNING: no boot output captured"
-          fi
 
       - name: Upload ISO artifact
         uses: actions/upload-artifact@v4
@@ -132,7 +137,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: boot-log
-          path: work/boot-uefi.log
+          path: |
+            work/boot-bios.log
+            work/boot-uefi.log
           if-no-files-found: ignore
 
       - name: Publish to Release (optional)
