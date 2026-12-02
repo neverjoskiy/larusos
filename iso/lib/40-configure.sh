@@ -72,6 +72,8 @@ EOF
 
 write_loader_conf() {
 	log "пишу /boot/loader.conf"
+	# comconsole: вывод загрузчика/ядра на serial (для QEMU-теста в CI и отладки).
+	# На реальной машине vidconsole+efifb дают нормальную консоль; comconsole не мешает.
 	_write boot/loader.conf <<EOF
 # LarusOS loader.conf
 # Брендинг загрузчика.
@@ -82,9 +84,11 @@ beastie_brand="LarusOS"
 i915kms_load="YES"
 amdgpu_load="YES"
 
-# UEFI + VT.
+# UEFI + VT + serial (для отладки/QEMU).
 efi_max_resolution="1920x1080x32"
 kern.vty="vt"
+comconsole_speed="115200"
+console="comconsole,vidconsole"
 
 # Автозагрузка без лишних пауз.
 autoboot_delay="3"

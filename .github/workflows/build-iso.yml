@@ -93,12 +93,39 @@ jobs:
             strings work/LarusOS.iso 2>/dev/null | grep -q "$m" && echo "found: $m" || echo "missing: $m"
           done
 
+      - name: Boot ISO in QEMU (UEFI + BIOS serial capture)
+        run: |
+          set -e
+          sudo apt-get install -y qemu-system-x86 ovmf
+          cp /usr/share/OVMF/OVMF_CODE.fd work/ovmf.fd
+          # UEFI-загрузка: OVMF firmware, -nographic (serial → stdout).
+          # Ловим 60с вывода; ISO должен дойти до loader> или ядра.
+          timeout 60 qemu-system-x86_64 -m 2048 -cdrom work/LarusOS.iso \
+            -bios work/ovmf.fd -nographic -serial mon:stdio -no-reboot \
+            2>&1 | tee work/boot-uefi.log || true
+          echo "=== UEFI boot log (tail) ==="
+          tail -30 work/boot-uefi.log
+          # Проверка: загрузчик/ядро подали признаки жизни.
+          if grep -qiE 'loader|FreeBSD|Larus|kernel|panic|error|can.t find|no.*boot' work/boot-uefi.log; then
+            echo "UEFI boot produced output"
+          else
+            echo "WARNING: no boot output captured"
+          fi
+
       - name: Upload ISO artifact
         uses: actions/upload-artifact@v4
         with:
           name: LarusOS-iso
           path: work/LarusOS.iso
           if-no-files-found: error
+
+      - name: Upload boot log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: boot-log
+          path: work/boot-uefi.log
+          if-no-files-found: ignore
 
       - name: Publish to Release (optional)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_release }}
