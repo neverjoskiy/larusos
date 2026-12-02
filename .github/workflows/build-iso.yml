@@ -97,15 +97,19 @@ jobs:
         run: |
           set -e
           sudo apt-get install -y qemu-system-x86 ovmf
-          # OVMF-путь разный в разных ubuntu: 22.04 /usr/share/OVMF/, 24.04+ /usr/share/OVMF/ с 4M-вариантами.
+          # OVMF 4M требует -drive if=pflash (не -bios, который для 2M PC BIOS).
           OVMF_CODE=$(find /usr/share -name 'OVMF_CODE*.fd' 2>/dev/null | head -1)
           [ -n "$OVMF_CODE" ] || OVMF_CODE=$(find /usr/share -name 'OVMF*.fd' 2>/dev/null | head -1)
-          echo "Using OVMF: $OVMF_CODE"
-          cp "$OVMF_CODE" work/ovmf.fd
-          # UEFI-загрузка: OVMF firmware, -nographic (serial → stdout).
+          OVMF_VARS=$(find /usr/share -name 'OVMF_VARS*.fd' 2>/dev/null | head -1)
+          echo "Using OVMF_CODE: $OVMF_CODE  VARS: $OVMF_VARS"
+          cp "$OVMF_CODE" work/ovmf_code.fd
+          cp "$OVMF_VARS" work/ovmf_vars.fd 2>/dev/null || cp /usr/share/OVMF/OVMF_VARS.fd work/ovmf_vars.fd 2>/dev/null || true
+          # UEFI-загрузка: OVMF через pflash, -nographic (serial → stdout).
           # Ловим 60с вывода; ISO должен дойти до loader> или ядра.
           timeout 60 qemu-system-x86_64 -m 2048 -cdrom work/LarusOS.iso \
-            -bios work/ovmf.fd -nographic -serial mon:stdio -no-reboot \
+            -drive if=pflash,format=raw,readonly=on,file=work/ovmf_code.fd \
+            -drive if=pflash,format=raw,file=work/ovmf_vars.fd \
+            -nographic -serial mon:stdio -no-reboot \
             2>&1 | tee work/boot-uefi.log || true
           echo "=== UEFI boot log (tail) ==="
           tail -30 work/boot-uefi.log
