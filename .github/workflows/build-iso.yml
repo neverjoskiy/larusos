@@ -88,12 +88,8 @@ jobs:
           sz=$(wc -c < work/LarusOS.iso)
           [ "$sz" -gt 1048576 ]
           echo "Image size: $sz bytes"
-          # Проверка GPT-сигнатуры (EFI PART в конце LBA1).
-          python -c "
-d=open('work/LarusOS.iso','rb').read(1024)
-assert d[512:520]==b'EFI PART', 'no GPT signature'
-print('GPT signature found')
-"
+          # Проверка GPT-сигнатуры (EFI PART в LBA1).
+          python3 -c "d=open('work/LarusOS.iso','rb').read(1024); assert d[512:520]==b'EFI PART', 'no GPT signature'; print('GPT signature found')"
 
       - name: Boot image in QEMU (UEFI + BIOS serial capture)
         run: |
