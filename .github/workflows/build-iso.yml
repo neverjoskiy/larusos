@@ -97,7 +97,11 @@ jobs:
         run: |
           set -e
           sudo apt-get install -y qemu-system-x86 ovmf
-          cp /usr/share/OVMF/OVMF_CODE.fd work/ovmf.fd
+          # OVMF-путь разный в разных ubuntu: 22.04 /usr/share/OVMF/, 24.04+ /usr/share/OVMF/ с 4M-вариантами.
+          OVMF_CODE=$(find /usr/share -name 'OVMF_CODE*.fd' 2>/dev/null | head -1)
+          [ -n "$OVMF_CODE" ] || OVMF_CODE=$(find /usr/share -name 'OVMF*.fd' 2>/dev/null | head -1)
+          echo "Using OVMF: $OVMF_CODE"
+          cp "$OVMF_CODE" work/ovmf.fd
           # UEFI-загрузка: OVMF firmware, -nographic (serial → stdout).
           # Ловим 60с вывода; ISO должен дойти до loader> или ядра.
           timeout 60 qemu-system-x86_64 -m 2048 -cdrom work/LarusOS.iso \
